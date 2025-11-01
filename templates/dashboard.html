@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard</title>
+    <style>
+        #drop-zone {
+            border: 2px dashed #ccc;
+            border-radius: 20px;
+            width: 100%;
+            min-height: 200px;
+            padding: 20px;
+            text-align: center;
+            font-family: sans-serif;
+            color: #555;
+        }
+        #drop-zone.dragover {
+            border-color: #333;
+            background-color: #f0f0f0;
+        }
+    </style>
+</head>
+<body>
+    <h1>Dashboard</h1>
+    <p>Welcome, {{ session.username }}! <a href="{{ url_for('logout') }}">Logout</a></p>
+
+    <div id="drop-zone">
+        <p>Drag & Drop folders here to process them</p>
+    </div>
+
+    <h2>Processing Status</h2>
+    <div id="status"></div>
+
+    <script>
+        const dropZone = document.getElementById('drop-zone');
+        const statusDiv = document.getElementById('status');
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+
+            const items = e.dataTransfer.items;
+            const formData = new FormData();
+
+            for (let i = 0; i < items.length; i++) {
+                const item = items[i].webkitGetAsEntry();
+                if (item) {
+                    scanFiles(item, formData);
+                }
+            }
+
+            // Wait a moment for the formData to be populated by the async scanFiles
+            setTimeout(() => {
+                if (formData.has('files')) {
+                     fetch('/upload', {
+                        method: 'POST',
+                        body: formData
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        statusDiv.innerHTML += `<p>${data.message}</p>`;
+                    })
+                    .catch(error => {
+                        console.error('Error:', error);
+                        statusDiv.innerHTML += `<p>An error occurred during upload.</p>`;
+                    });
+                }
+            }, 500);
+        });
+
+        function scanFiles(item, formData, path = '') {
+            const currentPath = path ? `${path}/${item.name}` : item.name;
+            if (item.isFile) {
+                item.file(file => {
+                    formData.append('files', file, currentPath);
+                });
+            } else if (item.isDirectory) {
+                const dirReader = item.createReader();
+                dirReader.readEntries(entries => {
+                    for (let i = 0; i < entries.length; i++) {
+                        scanFiles(entries[i], formData, currentPath);
+                    }
+                });
+            }
+        }
+    </script>
+</body>
+</html>
